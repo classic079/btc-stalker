@@ -1,0 +1,4 @@
+{
+  "apiUrl": "",
+  "note": "Set apiUrl to your own camera API origin, or set speedcamApiBase in local-config.js. Do not commit a real host."
+}

@@ -1,0 +1,33 @@
+# Sensitive files
+*.env
+.env*
+!.env.example
+config/database.php
+*credentials*
+*secret*
+public/includes/secrets.php
+public/local-config.js
+
+# Private keys
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+*.keystore
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Backups created during editing
+*.bak
+*.backup

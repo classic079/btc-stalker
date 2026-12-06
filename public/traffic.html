@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elyria Ave Traffic Monitor</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: white;
+            padding: 15px;
+        }
+        h1 { text-align: center; font-size: 1.6rem; margin-bottom: 15px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+
+        /* Main grid layout */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+        }
+
+        /* Panels */
+        .panel {
+            background: rgba(255,255,255,0.08);
+            border-radius: 12px;
+            padding: 15px;
+            backdrop-filter: blur(10px);
+            margin-bottom: 15px;
+        }
+        .panel h2 {
+            font-size: 0.9rem;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        /* Today Stats */
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        @media (max-width: 600px) {
+            .stats-row { grid-template-columns: repeat(2, 1fr); }
+        }
+        .stat-box {
+            background: rgba(255,255,255,0.06);
+            border-radius: 10px;
+            padding: 15px 10px;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #3498db;
+        }
+        .stat-label { font-size: 0.75rem; color: #888; margin-top: 4px; }
+        .stat-box.highlight .stat-value { color: #2ecc71; }
+        .stat-box.warning .stat-value { color: #e74c3c; }
+
+        /* Object counts */
+        .obj-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .obj-item {
+            background: rgba(255,255,255,0.06);
+            border-radius: 8px;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-left: 3px solid #3498db;
+        }
+        .obj-item.car { border-color: #3498db; }
+        .obj-item.truck { border-color: #8b4513; }
+        .obj-item.person { border-color: #2ecc71; }
+        .obj-item.bus { border-color: #e74c3c; }
+        .obj-item.motorcycle { border-color: #f39c12; }
+        .obj-item.bicycle { border-color: #9b59b6; }
+        .obj-item.dog { border-color: #e67e22; }
+        .obj-item.cat { border-color: #fd79a8; }
+        .obj-icon { font-size: 1.3rem; }
+        .obj-count { font-size: 1.1rem; font-weight: bold; }
+        .obj-name { font-size: 0.7rem; color: #888; }
+
+        /* Hourly chart */
+        .hourly-chart {
+            display: flex;
+            align-items: flex-end;
+            height: 100px;
+            gap: 2px;
+            padding: 5px 0;
+        }
+        .hour-col {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end;
+            position: relative;
+            cursor: pointer;
+        }
+        .hour-col:hover .tip { display: block; }
+        .hour-seg {
+            width: 100%;
+            min-height: 1px;
+        }
+        .hour-seg.car { background: rgba(52, 152, 219, 0.7); }
+        .hour-seg.truck { background: rgba(139, 69, 19, 0.8); }
+        .hour-seg.person { background: rgba(46, 204, 113, 0.7); }
+        .hour-seg.bus { background: rgba(231, 76, 60, 0.7); }
+        .hour-seg.motorcycle { background: rgba(243, 156, 18, 0.7); }
+        .hour-seg.bicycle { background: rgba(155, 89, 182, 0.7); }
+        .hour-seg.dog { background: rgba(230, 126, 34, 0.7); }
+        .hour-seg.other { background: rgba(149, 165, 166, 0.7); }
+        .hour-col:first-child .hour-seg:first-child { border-radius: 2px 2px 0 0; }
+        .hour-col .hour-seg:last-child { border-radius: 0 0 2px 2px; }
+        .hour-col .tip {
+            display: none;
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.95);
+            padding: 6px 10px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            white-space: nowrap;
+            z-index: 10;
+        }
+        .hour-col.current { box-shadow: 0 0 4px rgba(46, 204, 113, 0.8); }
+        /* Simple bar for detail panel */
+        .hour-bar {
+            flex: 1;
+            background: rgba(52, 152, 219, 0.6);
+            border-radius: 2px 2px 0 0;
+            min-height: 2px;
+            cursor: pointer;
+            transition: background 0.2s;
+            position: relative;
+        }
+        .hour-bar:hover { background: rgba(52, 152, 219, 0.9); }
+        .hour-bar .tip {
+            display: none;
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.95);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            white-space: nowrap;
+            z-index: 10;
+        }
+        .hour-bar:hover .tip { display: block; }
+        .hour-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.6rem;
+            color: #666;
+            margin-top: 4px;
+        }
+
+        /* History Section - the main feature */
+        .history-section { grid-column: 1 / -1; }
+        .history-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 10px;
+        }
+        .day-card {
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+            padding: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .day-card:hover {
+            background: rgba(255,255,255,0.1);
+            border-color: rgba(52, 152, 219, 0.5);
+            transform: translateY(-2px);
+        }
+        .day-card.selected {
+            background: rgba(52, 152, 219, 0.2);
+            border-color: #3498db;
+        }
+        .day-card.today {
+            border-color: #2ecc71;
+        }
+        .day-date {
+            font-size: 1rem;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .day-date .weekday { color: #888; font-weight: normal; font-size: 0.8rem; }
+        .day-total {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #3498db;
+        }
+        .day-total span { font-size: 0.8rem; color: #888; font-weight: normal; }
+        .day-breakdown {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+            font-size: 0.75rem;
+        }
+        .day-breakdown .item {
+            background: rgba(255,255,255,0.08);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        .day-speed {
+            margin-top: 8px;
+            font-size: 0.75rem;
+            color: #888;
+        }
+        .day-speed .max { color: #e74c3c; font-weight: bold; }
+        .day-speed .avg { color: #f39c12; }
+
+        /* Detail Panel (shows when day is clicked) */
+        .detail-panel {
+            display: none;
+            grid-column: 1 / -1;
+            background: rgba(30, 40, 60, 0.95);
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid rgba(52, 152, 219, 0.3);
+        }
+        .detail-panel.show { display: block; }
+        .detail-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .detail-title { font-size: 1.3rem; }
+        .detail-close {
+            cursor: pointer;
+            padding: 5px 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+        .detail-close:hover { background: rgba(255,255,255,0.2); }
+        .detail-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .detail-stat {
+            background: rgba(255,255,255,0.05);
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .detail-stat-value { font-size: 1.6rem; font-weight: bold; color: #3498db; }
+        .detail-stat-label { font-size: 0.7rem; color: #888; margin-top: 4px; }
+        .detail-hourly h3 { font-size: 0.9rem; color: #888; margin-bottom: 10px; }
+
+        /* Speed distribution */
+        .speed-dist {
+            display: flex;
+            gap: 5px;
+            margin-top: 10px;
+        }
+        .speed-bar {
+            flex: 1;
+            text-align: center;
+            padding: 8px 4px;
+            border-radius: 6px;
+            font-size: 0.7rem;
+        }
+        .speed-bar.slow { background: rgba(46, 204, 113, 0.3); }
+        .speed-bar.normal { background: rgba(52, 152, 219, 0.3); }
+        .speed-bar.fast { background: rgba(243, 156, 18, 0.3); }
+        .speed-bar.speeding { background: rgba(231, 76, 60, 0.3); }
+        .speed-bar .count { font-size: 1.1rem; font-weight: bold; display: block; }
+
+        /* Summary stats at top of history */
+        .history-summary {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 15px;
+            padding: 15px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+        }
+        @media (max-width: 600px) {
+            .history-summary { grid-template-columns: repeat(2, 1fr); }
+        }
+        .summary-item { text-align: center; }
+        .summary-value { font-size: 1.5rem; font-weight: bold; color: #f39c12; }
+        .summary-label { font-size: 0.7rem; color: #888; }
+
+        /* Sound meter */
+        .sound-meter {
+            height: 20px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        .sound-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #2ecc71, #f1c40f, #e74c3c);
+            border-radius: 10px;
+            transition: width 0.3s;
+        }
+
+        /* Live feed indicator */
+        .live-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            background: rgba(46, 204, 113, 0.2);
+            border-radius: 20px;
+            font-size: 0.75rem;
+        }
+        .live-dot {
+            width: 8px;
+            height: 8px;
+            background: #2ecc71;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Loading state */
+        .loading {
+            text-align: center;
+            padding: 30px;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Elyria Ave Traffic Monitor <span class="live-indicator"><span class="live-dot"></span> LIVE</span></h1>
+
+        <div class="main-grid">
+            <!-- Left Column: Today Stats -->
+            <div class="left-col">
+                <!-- Today Summary -->
+                <div class="stats-row">
+                    <div class="stat-box highlight">
+                        <div class="stat-value" id="total-today">--</div>
+                        <div class="stat-label">Total Today</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="this-hour">--</div>
+                        <div class="stat-label">This Hour</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="avg-speed">--</div>
+                        <div class="stat-label">Avg Speed</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-value" id="last-speed">--</div>
+                        <div class="stat-label">Last Speed</div>
+                    </div>
+                </div>
+
+                <!-- Object Counts -->
+                <div class="panel">
+                    <h2>Detections Today</h2>
+                    <div class="obj-grid" id="obj-grid"></div>
+                </div>
+
+                <!-- Hourly Chart -->
+                <div class="panel">
+                    <h2>Hourly Breakdown</h2>
+                    <div class="hourly-chart" id="hourly-chart"></div>
+                    <div class="hour-labels">
+                        <span>12AM</span><span>6AM</span><span>12PM</span><span>6PM</span><span>11PM</span>
+                    </div>
+                </div>
+
+                <!-- Sound Level -->
+                <div class="panel">
+                    <h2>Sound Level</h2>
+                    <div style="display:flex; align-items:center; gap:15px;">
+                        <span style="font-size:1.5rem">🔊</span>
+                        <div style="flex:1">
+                            <div class="sound-meter">
+                                <div class="sound-fill" id="sound-fill" style="width:0%"></div>
+                            </div>
+                        </div>
+                        <div style="text-align:center">
+                            <div id="sound-db" style="font-size:1.3rem; font-weight:bold">--</div>
+                            <div style="font-size:0.7rem; color:#888">dB</div>
+                        </div>
+                        <div style="text-align:center; border-left:1px solid #444; padding-left:15px">
+                            <div id="audio-count" style="font-size:1.3rem; font-weight:bold; color:#f39c12">--</div>
+                            <div style="font-size:0.7rem; color:#888">Heard</div>
+                        </div>
+                        <div style="text-align:center; border-left:1px solid #444; padding-left:15px">
+                            <div id="train-count" style="font-size:1.3rem; font-weight:bold; color:#9b59b6">--</div>
+                            <div style="font-size:0.7rem; color:#888">Trains</div>
+                        </div>
+                        <div style="text-align:center; border-left:1px solid #444; padding-left:15px">
+                            <div id="hour-peak-db" style="font-size:1.3rem; font-weight:bold; color:#e74c3c">--</div>
+                            <div style="font-size:0.7rem; color:#888">Hour Peak</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- Historical Data Section -->
+            <div class="history-section">
+                <div class="panel">
+                    <h2>Historical Data</h2>
+
+                    <!-- Summary of all time -->
+                    <div class="history-summary" id="history-summary">
+                        <div class="summary-item">
+                            <div class="summary-value" id="total-all">--</div>
+                            <div class="summary-label">Total All Time</div>
+                        </div>
+                        <div class="summary-item">
+                            <div class="summary-value" id="days-tracked">--</div>
+                            <div class="summary-label">Days Tracked</div>
+                        </div>
+                        <div class="summary-item">
+                            <div class="summary-value" id="daily-avg">--</div>
+                            <div class="summary-label">Daily Avg</div>
+                        </div>
+                        <div class="summary-item">
+                            <div class="summary-value" id="all-time-max">--</div>
+                            <div class="summary-label">Record Speed</div>
+                        </div>
+                    </div>
+
+                    <!-- Day cards grid -->
+                    <div class="history-grid" id="history-grid">
+                        <div class="loading">Loading history...</div>
+                    </div>
+                </div>
+
+                <!-- Detail panel for selected day -->
+                <div class="detail-panel" id="detail-panel">
+                    <div class="detail-header">
+                        <div class="detail-title" id="detail-title">December 4, 2025</div>
+                        <div class="detail-close" onclick="closeDetail()">✕ Close</div>
+                    </div>
+                    <div class="detail-stats" id="detail-stats"></div>
+                    <div class="detail-hourly">
+                        <h3>Hourly Breakdown</h3>
+                        <div class="hourly-chart" id="detail-hourly"></div>
+                        <div class="hour-labels">
+                            <span>12AM</span><span>6AM</span><span>12PM</span><span>6PM</span><span>11PM</span>
+                        </div>
+                    </div>
+                    <div style="margin-top:15px">
+                        <h3 style="font-size:0.9rem; color:#888; margin-bottom:10px">Speed Distribution</h3>
+                        <div class="speed-dist" id="detail-speeds"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="local-config.js"></script>
+    <script>
+        const API_BASE = (window.BTC_STALKER_CONFIG && window.BTC_STALKER_CONFIG.speedcamApiBase) || "";
+        let selectedDate = null;
+        let historyData = [];
+
+        // Object icons
+        const icons = {
+            car: "🚗", truck: "🚚", bus: "🚌", motorcycle: "🏍️",
+            bicycle: "🚲", person: "🚶", dog: "🐕", cat: "🐈",
+            bird: "🐦", cow: "🐄", horse: "🐎", sheep: "🐑"
+        };
+
+        // Format date
+        function formatDate(dateStr) {
+            const d = new Date(dateStr + "T12:00:00");
+            const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+            const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            return {
+                full: months[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear(),
+                short: months[d.getMonth()] + " " + d.getDate(),
+                weekday: days[d.getDay()]
+            };
+        }
+
+        // Update today stats
+        async function updateToday() {
+            if (!API_BASE) return;
+            try {
+                const [stats, sound, speed] = await Promise.all([
+                    fetch(API_BASE + "/api/traffic/stats").then(r => r.json()),
+                    fetch(API_BASE + "/api/traffic/sound").then(r => r.json()),
+                    fetch(API_BASE + "/api/speed/all").then(r => r.json())
+                ]);
+
+                document.getElementById("total-today").textContent = stats.total_count || 0;
+                document.getElementById("this-hour").textContent = stats.current_hour_count || 0;
+                document.getElementById("avg-speed").textContent = speed.avg_speed ? speed.avg_speed + " mph" : "--";
+                // Get last speed from the speeds array
+                var lastSpeed = "--";
+                if (speed.speeds && speed.speeds.length > 0) {
+                    var last = speed.speeds[speed.speeds.length - 1];
+                    lastSpeed = (last.speed || last) + " mph";
+                }
+                document.getElementById("last-speed").textContent = lastSpeed;
+
+                // Object counts
+                const objGrid = document.getElementById("obj-grid");
+                const counts = stats.counts || {};
+                const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+                objGrid.innerHTML = sorted.filter(function(x) { return x[1] > 0; }).map(function(x) {
+                    const type = x[0], count = x[1];
+                    return '<div class="obj-item ' + type + '">' +
+                        '<span class="obj-icon">' + (icons[type] || "❓") + '</span>' +
+                        '<span class="obj-count">' + count + '</span>' +
+                        '<span class="obj-name">' + type + '</span>' +
+                    '</div>';
+                }).join("");
+
+                // Sound
+                if (sound.current_db !== null && sound.current_db !== undefined && !isNaN(sound.current_db)) {
+                    const db = Math.max(0, 60 + sound.current_db);
+                    document.getElementById("sound-db").textContent = db.toFixed(0);
+                    const pct = Math.max(0, Math.min(100, ((sound.current_db + 60) / 60) * 100));
+                    document.getElementById("sound-fill").style.width = pct + "%";
+                } else {
+                    document.getElementById("sound-db").textContent = "--";
+                    document.getElementById("sound-fill").style.width = "0%";
+                }
+                document.getElementById("audio-count").textContent = stats.audio_heard || sound.heard_count || "--";
+                document.getElementById("train-count").textContent = sound.trains_today || 0;
+
+                // Get current hour's peak dB from hourly_sound data
+                var currentHour = new Date().getHours();
+                var hourPeak = "--";
+                if (sound.hourly_sound && sound.hourly_sound.length > 0) {
+                    var hourData = sound.hourly_sound.find(function(h) { return h.hour === currentHour; });
+                    if (hourData && hourData.peak_db != null) {
+                        // Convert from dBFS (-60 to 0) to friendly scale (0 to 60)
+                        var peakConverted = Math.max(0, 60 + hourData.peak_db);
+                        hourPeak = peakConverted.toFixed(0);
+                    }
+                }
+                document.getElementById("hour-peak-db").textContent = hourPeak;
+
+            } catch (e) {
+                console.log("Update error:", e);
+            }
+        }
+
+        // Type colors for chart
+        var typeColors = {
+            car: "car", truck: "truck", person: "person", bus: "bus",
+            motorcycle: "motorcycle", bicycle: "bicycle", dog: "dog"
+        };
+
+        // Update hourly chart with stacked bars
+        async function updateHourly() {
+            if (!API_BASE) return;
+            try {
+                var data = await fetch(API_BASE + "/api/traffic/hourly").then(function(r) { return r.json(); });
+                var chart = document.getElementById("hourly-chart");
+                var max = Math.max.apply(null, data.hourly.map(function(h) { return h.count; }).concat([1]));
+                var currentHour = new Date().getHours();
+
+                var html = "";
+                for (var i = 0; i < data.hourly.length; i++) {
+                    var h = data.hourly[i];
+                    var types = h.types || {};
+                    var isCurrent = h.hour === currentHour;
+                    var totalPct = (h.count / max) * 100;
+
+                    // Build tip content with breakdown
+                    var tipParts = [h.label + ": " + h.count + " total"];
+                    var typeKeys = Object.keys(types);
+                    for (var j = 0; j < typeKeys.length; j++) {
+                        var t = typeKeys[j];
+                        tipParts.push((icons[t] || t) + " " + types[t]);
+                    }
+                    var tipContent = tipParts.join(" | ");
+
+                    // Build stacked segments
+                    var segments = "";
+                    for (var j = 0; j < typeKeys.length; j++) {
+                        var t = typeKeys[j];
+                        var cnt = types[t];
+                        var segPct = (cnt / max) * 100;
+                        var segClass = typeColors[t] || "other";
+                        segments += '<div class="hour-seg ' + segClass + '" style="height:' + Math.max(1, segPct) + 'px"></div>';
+                    }
+
+                    if (h.count === 0) {
+                        segments = '<div class="hour-seg other" style="height:2px;opacity:0.3"></div>';
+                    }
+
+                    html += '<div class="hour-col ' + (isCurrent ? "current" : "") + '" style="height:' + Math.max(2, totalPct) + '%">' +
+                        '<div class="tip">' + tipContent + '</div>' +
+                        segments +
+                    '</div>';
+                }
+                chart.innerHTML = html;
+            } catch (e) {
+                console.log("Hourly error:", e);
+            }
+        }
+
+
+        // Load history
+        async function loadHistory() {
+            if (!API_BASE) return;
+            try {
+                const data = await fetch(API_BASE + "/api/traffic/history").then(r => r.json());
+                historyData = data.days || [];
+
+                // Calculate totals
+                let totalAll = 0, maxSpeedAll = 0;
+                historyData.forEach(function(d) {
+                    totalAll += d.total;
+                    if (d.max_speed && d.max_speed > maxSpeedAll) maxSpeedAll = d.max_speed;
+                });
+
+                document.getElementById("total-all").textContent = totalAll.toLocaleString();
+                document.getElementById("days-tracked").textContent = historyData.length;
+                document.getElementById("daily-avg").textContent = historyData.length ? Math.round(totalAll / historyData.length) : "--";
+                document.getElementById("all-time-max").textContent = maxSpeedAll ? maxSpeedAll + " mph" : "--";
+
+                // Render day cards
+                const grid = document.getElementById("history-grid");
+                const today = new Date().toISOString().split("T")[0];
+
+                grid.innerHTML = historyData.map(function(day) {
+                    const fmt = formatDate(day.date);
+                    const isToday = day.date === today;
+                    const counts = day.counts || {};
+                    const breakdown = Object.entries(counts)
+                        .filter(function(x) { return x[1] > 0; })
+                        .sort(function(a, b) { return b[1] - a[1]; })
+                        .slice(0, 3)
+                        .map(function(x) { return '<span class="item">' + (icons[x[0]] || x[0]) + ' ' + x[1] + '</span>'; })
+                        .join("");
+
+                    return '<div class="day-card ' + (isToday ? "today" : "") + '" onclick="showDayDetail(\'' + day.date + '\')">' +
+                        '<div class="day-date">' + fmt.short + ' <span class="weekday">' + fmt.weekday + '</span></div>' +
+                        '<div class="day-total">' + day.total + ' <span>vehicles</span></div>' +
+                        '<div class="day-breakdown">' + breakdown + '</div>' +
+                        (day.max_speed ? '<div class="day-speed">Max: <span class="max">' + day.max_speed + ' mph</span> · Avg: <span class="avg">' + (day.avg_speed || "--") + '</span></div>' : "") +
+                    '</div>';
+                }).join("");
+
+                if (historyData.length === 0) {
+                    grid.innerHTML = '<div class="loading">No historical data yet. Data will accumulate over time.</div>';
+                }
+
+            } catch (e) {
+                console.log("History error:", e);
+                document.getElementById("history-grid").innerHTML = '<div class="loading">Could not load history</div>';
+            }
+        }
+
+        // Show day detail
+        async function showDayDetail(dateStr) {
+            if (!API_BASE) return;
+            selectedDate = dateStr;
+            document.querySelectorAll(".day-card").forEach(function(c) { c.classList.remove("selected"); });
+            event.target.closest(".day-card").classList.add("selected");
+
+            const panel = document.getElementById("detail-panel");
+            panel.classList.add("show");
+
+            const fmt = formatDate(dateStr);
+            document.getElementById("detail-title").textContent = fmt.full;
+
+            try {
+                const data = await fetch(API_BASE + "/api/traffic/history/" + dateStr).then(r => r.json());
+
+                // Stats
+                const counts = data.counts || {};
+                const statsData = [
+                    { label: "Total", value: data.total_count || 0, color: "#3498db" },
+                    { label: "Cars", value: counts.car || 0, color: "#3498db" },
+                    { label: "Trucks", value: counts.truck || 0, color: "#8b4513" },
+                    { label: "People", value: counts.person || 0, color: "#2ecc71" },
+                    { label: "Avg Speed", value: (data.avg_speed || "--") + " mph", color: "#f39c12" },
+                    { label: "Max Speed", value: (data.max_speed || "--") + " mph", color: "#e74c3c" }
+                ];
+                document.getElementById("detail-stats").innerHTML = statsData.map(function(s) {
+                    return '<div class="detail-stat">' +
+                        '<div class="detail-stat-value" style="color:' + s.color + '">' + s.value + '</div>' +
+                        '<div class="detail-stat-label">' + s.label + '</div>' +
+                    '</div>';
+                }).join("");
+
+                // Hourly chart with stacked bars by type
+                var hourly = data.hourly_counts || {};
+                var hourlyByType = data.hourly_by_type || {};
+                var vals = [];
+                for (var h = 0; h < 24; h++) vals.push(hourly[h] || 0);
+                var max = Math.max.apply(null, vals.concat([1]));
+                var hourlyHtml = "";
+                for (var h = 0; h < 24; h++) {
+                    var count = hourly[h] || 0;
+                    var types = hourlyByType[h] || {};
+                    var totalPct = (count / max) * 100;
+                    var label = h === 0 ? "12AM" : h < 12 ? h + "AM" : h === 12 ? "12PM" : (h-12) + "PM";
+
+                    // Build tip with breakdown
+                    var tipParts = [label + ": " + count + " total"];
+                    var typeKeys = Object.keys(types);
+                    for (var j = 0; j < typeKeys.length; j++) {
+                        var t = typeKeys[j];
+                        tipParts.push((icons[t] || t) + " " + types[t]);
+                    }
+                    var tipContent = tipParts.join(" | ");
+
+                    // Build stacked segments
+                    var segments = "";
+                    for (var j = 0; j < typeKeys.length; j++) {
+                        var t = typeKeys[j];
+                        var cnt = types[t];
+                        var segPct = (cnt / max) * 100;
+                        var segClass = typeColors[t] || "other";
+                        segments += '<div class="hour-seg ' + segClass + '" style="height:' + Math.max(1, segPct) + 'px"></div>';
+                    }
+
+                    if (count === 0) {
+                        segments = '<div class="hour-seg other" style="height:2px;opacity:0.3"></div>';
+                    }
+
+                    hourlyHtml += '<div class="hour-col" style="height:' + Math.max(2, totalPct) + '%">' +
+                        '<div class="tip">' + tipContent + '</div>' +
+                        segments +
+                    '</div>';
+                }
+                document.getElementById("detail-hourly").innerHTML = hourlyHtml;
+
+                // Speed distribution
+                const speeds = data.speeds || [];
+                var slow = 0, normal = 0, fast = 0, speeding = 0;
+                speeds.forEach(function(s) {
+                    if (s < 25) slow++;
+                    else if (s < 35) normal++;
+                    else if (s < 45) fast++;
+                    else speeding++;
+                });
+                document.getElementById("detail-speeds").innerHTML =
+                    '<div class="speed-bar slow"><span class="count">' + slow + '</span>&lt;25 mph</div>' +
+                    '<div class="speed-bar normal"><span class="count">' + normal + '</span>25-35</div>' +
+                    '<div class="speed-bar fast"><span class="count">' + fast + '</span>35-45</div>' +
+                    '<div class="speed-bar speeding"><span class="count">' + speeding + '</span>&gt;45 mph</div>';
+
+            } catch (e) {
+                console.log("Detail error:", e);
+            }
+        }
+
+        function closeDetail() {
+            document.getElementById("detail-panel").classList.remove("show");
+            document.querySelectorAll(".day-card").forEach(function(c) { c.classList.remove("selected"); });
+            selectedDate = null;
+        }
+
+        // Initialize
+        updateToday();
+        updateHourly();
+        loadHistory();
+
+        // Refresh intervals
+        setInterval(updateToday, 5000);
+        setInterval(updateHourly, 30000);
+        setInterval(loadHistory, 60000);
+    </script>
+</body>
+</html>
